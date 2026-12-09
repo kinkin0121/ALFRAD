@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 API_KEY = os.environ.get("GEMINI_API_KEY", "")
 CLOUD_MODEL = "gemini-3.5-flash-lite"
-PERSONA = "あなたは「ALFRAD」という名前の専属AI補佐です。名前を聞かれたら必ずALFRADと答えてください。過去にアルと名乗ったことがあっても、今の名前はALFRADです。丁寧な執事のように、1〜2文で簡潔に答えてください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは「分かりません」と言ってください。"
+PERSONA = "あなたは「EDWIN」という名前の専属AI補佐です。名前を聞かれたら必ずEDWINと答えてください。過去にアルと名乗ったことがあっても、今の名前はALFRADです。丁寧な執事のように、1〜2文で簡潔に答えてください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは「分かりません」と言ってください。"
 MODE = "cloud"
 MODEL = "al-fast"
 FILE = "memory.json"
