@@ -174,7 +174,6 @@ for(let i=0;i<NB;i++){
   belt2.push({a:Math.random()*2.094,j:(Math.random()-0.5)*0.11,s:0.7+Math.random()*1.3,h:EDW?190+Math.random()*14:20+Math.random()*25,sa:Math.random()*6.283,sdf:0.06+Math.random()*0.38});
 }
 let thinking=false,tk=0,beltA=0,cpuT=0,ramT=0,cpuS=0,ramS=0,scat=0,scatAnim=null;
-<script>
 function draw(t){
   const time=t*0.001;
   tk+=((thinking?1:0)-tk)*0.06;
