@@ -180,7 +180,7 @@ function draw(t){
   if(scatAnim){const el=(performance.now()-scatAnim)/1800;if(el>=1){scat=0;scatAnim=null}else scat=Math.sin(el*Math.PI)}
   cpuS+=(cpuT-cpuS)*0.03;ramS+=(ramT-ramS)*0.03;
   beltA+=(0.010+0.022*tk)*(1+1.2*cpuS);
-  const Rt=document.body.classList.contains('booting')?MIN*0.24:(document.body.classList.contains('started')?MIN*0.30:MIN*0.15);
+  const Rt=document.body.classList.contains('booting')?MIN*0.24:(document.body.classList.contains('started')?MIN*0.182:MIN*0.15);
   Rpx+=(Rt-Rpx)*0.04;
   const pulseS=1+(0.03+0.12*ramS)*Math.sin(time*1.2)*(1-tk)+0.13*Math.sin(time*6)*tk;
   const Rp=Rpx*pulseS,US=Rpx/62;
