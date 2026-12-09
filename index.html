@@ -108,6 +108,7 @@ body.booting main{overflow:visible}
 const log=document.getElementById('log'),input=document.getElementById('text');
 function tick(){document.getElementById('clock').textContent=new Date().toLocaleTimeString('ja-JP')}
 setInterval(tick,1000);tick();
+document.getElementById('clock').addEventListener('click',()=>location.reload());
 function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight}
 async function send(){
   const t=input.value.trim();if(!t)return;
