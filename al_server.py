@@ -130,7 +130,7 @@ def ask_smart(msgs):
 def ask_al(msgs):
     return ask_smart(msgs) if MODE == "cloud" else ask_local(msgs)
 def search_wiki(q):
-try:
+    try:
 url = "https://ja.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&titles=" + urllib.parse.quote(q)
 req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
 with urllib.request.urlopen(req, timeout=10) as r:
