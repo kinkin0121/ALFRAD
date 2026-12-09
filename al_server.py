@@ -5,7 +5,10 @@ from pydantic import BaseModel
 
 API_KEY = os.environ.get("GEMINI_API_KEY", "")
 CLOUD_MODEL = "gemini-3.5-flash-lite"
-PERSONA = "あなたは「EDWIN」という名前の専属AI補佐です。名前を聞かれたら必ずEDWINと答えてください。過去にアルと名乗ったことがあっても、今の名前はALFRADです。丁寧な執事のように、1〜2文で簡潔に答えてください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは「分かりません」と言ってください。"
+if os.environ.get("EDWIN"):
+    PERSONA = "あなたは「EDWIN」という名前の専属AI補佐です。名前を聞かれたら「EDです」と答えてください。丁寧な執事のように、1〜2文で簡潔に答えてください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは「分かりません」と言ってください。"
+else:
+    PERSONA = "あなたは「ALFRAD」という名前の専属AI補佐です。名前を聞かれたら必ずALFRADと答えてください。過去にアルと名乗ったことがあっても、今の名前はALFRADです。丁寧な執事のように、1〜2文で簡潔に答えてください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは「分かりません」と言ってください。"
 MODE = "cloud"
 MODEL = "al-fast"
 FILE = "memory.json"
@@ -146,16 +149,72 @@ class SPS(ctypes.Structure):
 class MSX(ctypes.Structure):
     _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
 @app.get("/status")
+class _FT(ctypes.Structure):
+    _fields_ = [("lo", ctypes.c_ulong), ("hi", ctypes.c_ulong)]
+    def val(self):
+        return (self.hi << 32) | self.lo
+
+_last_cpu = [0, 0]
+
+def _cpu_percent():
+    idle, kern, user = _FT(), _FT(), _FT()
+    ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(user))
+    i, t = idle.val(), kern.val() + user.val()
+    di, dt = i - _last_cpu[0], t - _last_cpu[1]
+    _last_cpu[0], _last_cpu[1] = i, t
+    if dt <= 0:
+        return 0
+    return round(100 * (dt - di) / dt)
+
+@app.get("/status")
 def status():
-    s = SPS()
-    ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s))
-    m = MSX()
-    m.dwLength = ctypes.sizeof(MSX)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    du = shutil.disk_usage("C:\\")
+    if os.name != "nt":
+        return {"cpu": 0, "ram": 0, "ollama": False}
+    class MS(ctypes.Structure):
+        _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong), ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+    ms = MS()
+    ms.len = ctypes.sizeof(MS)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
     try:
-        urllib.request.urlopen("http://localhost:11434/api/tags", timeout=1)
-        ol = True
+        ollama = urllib.request.urlopen("http://localhost:11434/api/tags", timeout=2).status == 200
     except Exception:
-        ol = False
-    return {"battery": s.BatteryLifePercent, "charging": s.ACLineStatus == 1, "ram": m.dwMemoryLoad, "disk_free": round(du.free / 1e9), "ollama": ol}
+        ollama = False
+    return {"cpu": _cpu_percent(), "ram": ms.load, "ollama": ollama}
+@app.post("/vision")
+def vision(msg: VisionMsg):
+    reply = ask_vision(msg.image, msg.mime, msg.prompt)
+    history.append({"role": "user", "content": "（画像を提示しました）"})
+    history.append({"role": "assistant", "content": reply})
+    save_memory()
+    return {"reply": reply}
+
+class MemoMsg(BaseModel):
+    text: str
+
+@app.post("/memo")
+def save_memo(msg: MemoMsg):
+    open("memo.txt", "w", encoding="utf-8").write(msg.text)
+    history.append({"role": "user", "content": f"メモを保存しました。内容は次の通りです。\n{msg.text[:3000]}"})
+    history.append({"role": "assistant", "content": "承知しました。メモの内容を確認しました。"})
+    save_memory()
+    return {"ok": True}
+
+@app.post("/filetext")
+def file_text(msg: FileMsg):
+    history.append({"role": "user", "content": f"ファイル「{msg.name}」を提示します。内容は次の通りです。\n{msg.text[:3000]}"})
+    history.append({"role": "assistant", "content": "承知しました。ファイルの内容を確認しました。"})
+    save_memory()
+    return {"ok": True}
+
+@app.post("/fileclear")
+def file_clear(msg: FileMsg):
+    for i in range(len(history)-1, -1, -1):
+        if msg.name in history[i].get("content", "") and "を提示します" in history[i].get("content", ""):
+            del history[i:i+2]
+            break
+    save_memory()
+    return {"ok": True}
+history = messages
+def save_memory():
+    with open(FILE, "w", encoding="utf-8") as f:
+        json.dump(messages, f, ensure_ascii=False)
