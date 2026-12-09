@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ALFRAD</title>
+<title>EDWIN</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:flex;flex-direction:column;font-family:"Segoe UI","Yu Gothic UI",sans-serif;color:#dff3ff;background:#02060f url('bg.jpg') center/cover fixed no-repeat}
@@ -63,7 +63,7 @@ body.booting main{overflow:visible}
 </head>
 <body class="booting">
 <header>
-<h1>ALFRAD</h1>
+<h1>EDWIN</h1>
 <div id="clock"></div>
 </header>
 <div class="layout">
@@ -76,7 +76,7 @@ body.booting main{overflow:visible}
 <g class="sliceG" id="sl-normal" onclick="setMode('normal')"><path class="slice" d="M140,204 A150,150 0 0 1 86,273 L54.5,227.8 A95,95 0 0 0 88.7,184 Z"/><text class="slabel" x="96" y="228" transform="rotate(38 96 225)">ローカル通常</text></g>
 </svg>
 <div class="j-info">
-<div class="j-name">ALFRAD</div>
+<div class="j-name">EDWIN</div>
 <div class="j-lab">MODE</div>
 <div class="j-val" id="modeNow">クラウド</div>
 <div class="jm"><span>CORE</span><div class="bar"><div class="fill" id="f0"></div></div><span class="val" id="v0">--%</span></div>
@@ -216,7 +216,7 @@ async function setMode(m){
 fetch('/mode').then(r=>r.json()).then(j=>{document.getElementById('modeNow').textContent=modeLabel(j);markSel(j.mode==='cloud'?'cloud':(j.model==='al'?'normal':'fast'))});
 const bs=Math.min(window.innerWidth,window.innerHeight)/255;
 document.documentElement.style.setProperty('--bs',bs);
-const bootNameEl=document.getElementById('bootName'),NM='ALFRAD';
+const bootNameEl=document.getElementById('bootName'),NM='EDWIN';
 let ni=0;
 const nt=setInterval(()=>{ni++;bootNameEl.textContent=NM.slice(0,ni);if(ni>=NM.length){clearInterval(nt);setTimeout(finishBoot,600)}},260);
 function finishBoot(){document.body.classList.remove('booting');document.body.classList.add('on')}
