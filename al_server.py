@@ -131,140 +131,149 @@ def ask_al(msgs):
     return ask_smart(msgs) if MODE == "cloud" else ask_local(msgs)
 def search_wiki(q):
     try:
-url = "https://ja.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&titles=" + urllib.parse.quote(q)
-req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
-with urllib.request.urlopen(req, timeout=10) as r:
-j = json.loads(r.read().decode("utf-8"))
-for p in j["query"]["pages"].values():
-if p.get("extract"):
-return p["extract"]
-except Exception:
-pass
-return ""
-
+        url = "https://ja.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&titles=" + urllib.parse.quote(q)
+        req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            j = json.loads(r.read().decode("utf-8"))
+        for p in j["query"]["pages"].values():
+            if p.get("extract"):
+                return p["extract"]
+    except Exception:
+        pass
+    return ""
 def _turn(user_text, ask_text=None):
-messages.append({"role": "user", "parts": [{"text": user_text}]})
-msgs = list(messages[-20:])
-if ask_text is not None:
-msgs[-1] = {"role": "user", "parts": [{"text": ask_text}]}
-msgs = _with_summary(msgs)
-r = ask_al(msgs)
-messages.append({"role": "model", "parts": [{"text": r}]})
-save_memory()
-maybe_summarize()
-return r
-
+    messages.append({"role": "user", "parts": [{"text": user_text}]})
+    msgs = list(messages[-20:])
+    if ask_text is not None:
+        msgs[-1] = {"role": "user", "parts": [{"text": ask_text}]}
+    msgs = _with_summary(msgs)
+    r = ask_al(msgs)
+    messages.append({"role": "model", "parts": [{"text": r}]})
+    save_memory()
+    maybe_summarize()
+    return r
 SUMMARY_FILE = "summary.txt"
 STATE_FILE = "summary_state.json"
 
+
 def load_summary():
-try:
-with open(SUMMARY_FILE, encoding="utf-8") as f:
-return f.read().strip()
-except Exception:
-return ""
+    try:
+        with open(SUMMARY_FILE, encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
 
 def _load_covered():
-try:
-with open(STATE_FILE, encoding="utf-8") as f:
-return int(json.load(f).get("covered", 0))
-except Exception:
-return 0
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            return int(json.load(f).get("covered", 0))
+    except Exception:
+        return 0
+
 
 def _with_summary(msgs):
-s = load_summary()
-if not s:
-return msgs
-head = [{"role": "user", "parts": [{"text": "（これまでの会話の要約）\n" + s}]},
-{"role": "model", "parts": [{"text": "承知しました。"}]}]
-return head + msgs
+    s = load_summary()
+    if not s:
+        return msgs
+    head = [
+        {"role": "user", "parts": [{"text": "（これまでの会話の要約）\n" + s}]},
+        {"role": "model", "parts": [{"text": "承知しました。"}]}
+    ]
+    return head + msgs
+
 
 def maybe_summarize():
-try:
-covered = _load_covered()
-if len(messages) - covered <= 40:
-return
-upto = len(messages) - 20
-lines = []
-for m in messages[covered:upto]:
-who = "ユーザー" if m.get("role") == "user" else "補佐"
-t = _hist_text(m)
-if t:
-lines.append(who + ": " + t[:300])
-prompt = "次の要約と新しい会話を合わせて、800字以内の要約にまとめ直してください。大事な事実、約束、好みを残してください。\n\n" + (load_summary() or "なし") + "\n\n" + "\n".join(lines)
-new = ask_gemma([{"role": "user", "parts": [{"text": prompt}]}])
-if new:
-with open(SUMMARY_FILE, "w", encoding="utf-8") as f:
-f.write(new)
-with open(STATE_FILE, "w", encoding="utf-8") as f:
-json.dump({"covered": upto}, f)
-except Exception:
-pass
+    try:
+        covered = _load_covered()
+        if len(messages) - covered <= 40:
+            return
+        upto = len(messages) - 20
+        lines = []
+        for m in messages[covered:upto]:
+            who = "ユーザー" if m.get("role") == "user" else "補佐"
+            t = _hist_text(m)
+            if t:
+                lines.append(who + ": " + t[:300])
+        prompt = (
+            "次の要約と新しい会話を合わせて、800字以内の要約にまとめ直してください。"
+            "大事な事実、約束、好みを残してください。\n\n"
+            + (load_summary() or "なし")
+            + "\n\n"
+            + "\n".join(lines)
+        )
+        new = ask_gemma([{"role": "user", "parts": [{"text": prompt}]}])
+        if new:
+            with open(SUMMARY_FILE, "w", encoding="utf-8") as f:
+                f.write(new)
+            with open(STATE_FILE, "w", encoding="utf-8") as f:
+                json.dump({"covered": upto}, f)
+    except Exception:
+        pass
 
 WMO = {0:"快晴",1:"晴れ",2:"晴れ時々曇り",3:"曇り",45:"霧",48:"霧",51:"小雨",53:"小雨",55:"雨",56:"雨",57:"雨",61:"雨",63:"雨",65:"強い雨",66:"雨",67:"雨",71:"雪",73:"雪",75:"大雪",77:"雪",80:"にわか雨",81:"にわか雨",82:"激しいにわか雨",85:"雪",86:"雪",95:"雷雨",96:"雷雨",99:"雷雨"}
 
 def get_weather(day):
-url = "https://api.open-meteo.com/v1/forecast?latitude=34.6937&longitude=135.5023&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=7"
-req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
-with urllib.request.urlopen(req, timeout=10) as r:
-j = json.loads(r.read().decode("utf-8"))
-d = j["daily"]
-return "大阪の天気（" + d["time"][day] + "）は" + WMO.get(d["weather_code"][day], "不明") + "、最高" + str(d["temperature_2m_max"][day]) + "℃、最低" + str(d["temperature_2m_min"][day]) + "℃、降水確率" + str(d["precipitation_probability_max"][day]) + "%です。"
+    url = "https://api.open-meteo.com/v1/forecast?latitude=34.6937&longitude=135.5023&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=7"
+    req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        j = json.loads(r.read().decode("utf-8"))
+    d = j["daily"]
+    return "大阪の天気（" + d["time"][day] + "）は" + WMO.get(d["weather_code"][day], "不明") + "、最高" + str(d["temperature_2m_max"][day]) + "℃、最低" + str(d["temperature_2m_min"][day]) + "℃、降水確率" + str(d["precipitation_probability_max"][day]) + "%です。"
 
 def reply_text(text):
-global MODE, MODEL
-t = text.strip()
-modes = {"クラウド": ("cloud", None, "クラウド"), "ローカル": ("local", None, "ローカル"),
-"高速": ("local", "al-fast", "ローカル高速"), "通常": ("local", "al", "ローカル通常")}
-if t in modes:
-m, mo, label = modes[t]
-MODE = m
-if mo:
-MODEL = mo
-return label + "に切り替えました。"
-if t.startswith("検索:") or t.startswith("検索："):
-q = t[3:].strip()
-src = search_wiki(q)
-if not src:
-return "見つかりませんでした。"
-return _turn(t, "次の資料だけをもとに、質問に簡潔に答えてください。\n質問: " + q + "\n資料: " + src[:3000])
-if t.startswith("要約"):
-try:
-with open("memo.txt", encoding="utf-8") as f:
-memo = f.read()
-except Exception:
-return "メモが見つかりません。"
-n = "100"
-if ":" in t or "：" in t:
-n = t.replace("：", ":").split(":", 1)[1].strip() or "100"
-return _turn(t, "次の文を" + n + "字程度に要約してください。\n" + memo)
-if "天気" in t:
-day = 0
-if "明後日" in t:
-day = 2
-elif "明日" in t:
-day = 1
-try:
-w = get_weather(day)
-except Exception:
-return "天気を取得できませんでした。"
-return _turn(t, "次の天気データをそのまま簡潔に伝えてください。\n" + w)
-return _turn(t)
-
+    global MODE, MODEL
+    t = text.strip()
+    modes = {"クラウド": ("cloud", None, "クラウド"), "ローカル": ("local", None, "ローカル"),
+             "高速": ("local", "al-fast", "ローカル高速"), "通常": ("local", "al", "ローカル通常")}
+    if t in modes:
+        m, mo, label = modes[t]
+        MODE = m
+        if mo:
+            MODEL = mo
+        return label + "に切り替えました。"
+    if t.startswith("検索:") or t.startswith("検索："):
+        q = t[3:].strip()
+        src = search_wiki(q)
+        if not src:
+            return "見つかりませんでした。"
+        return _turn(t, "次の資料だけをもとに、質問に簡潔に答えてください。\n質問: " + q + "\n資料: " + src[:3000])
+    if t.startswith("要約"):
+        try:
+            with open("memo.txt", encoding="utf-8") as f:
+                memo = f.read()
+        except Exception:
+            return "メモが見つかりません。"
+        n = "100"
+        if ":" in t or "：" in t:
+            n = t.replace("：", ":").split(":", 1)[1].strip() or "100"
+        return _turn(t, "次の文を" + n + "字程度に要約してください。\n" + memo)
+    if "天気" in t:
+        day = 0
+        if "明後日" in t:
+            day = 2
+        elif "明日" in t:
+            day = 1
+        try:
+            w = get_weather(day)
+        except Exception:
+            return "天気を取得できませんでした。"
+        return _turn(t, "次の天気データをそのまま簡潔に伝えてください。\n" + w)
+    return _turn(t)
 def ask_vision(b64, mime, prompt=""):
-p = prompt or "この画像を日本語で簡潔に説明してください。"
-parts = [{"text": p}, {"inline_data": {"mime_type": mime, "data": b64}}]
-try:
-data = {"system_instruction": {"parts": [{"text": PERSONA}]}, "contents": [{"role": "user", "parts": parts}]}
-url = "https://generativelanguage.googleapis.com/v1beta/models/" + CLOUD_MODEL + ":generateContent"
-j = _post_json(url, data, {"Content-Type": "application/json", "x-goog-api-key": API_KEY})
-return j["candidates"][0]["content"]["parts"][0]["text"].strip()
-except Exception:
-parts2 = [{"text": PERSONA + "\n" + p}, {"inline_data": {"mime_type": mime, "data": b64}}]
-url = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMMA_MODEL + ":generateContent"
-j = _post_json(url, {"contents": [{"role": "user", "parts": parts2}]},
-{"Content-Type": "application/json", "x-goog-api-key": API_KEY})
-return j["candidates"][0]["content"]["parts"][0]["text"].strip()
+    p = prompt or "この画像を日本語で簡潔に説明してください。"
+    parts = [{"text": p}, {"inline_data": {"mime_type": mime, "data": b64}}]
+    try:
+        data = {"system_instruction": {"parts": [{"text": PERSONA}]}, "contents": [{"role": "user", "parts": parts}]}
+        url = "https://generativelanguage.googleapis.com/v1beta/models/" + CLOUD_MODEL + ":generateContent"
+        j = _post_json(url, data, {"Content-Type": "application/json", "x-goog-api-key": API_KEY})
+        return j["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except Exception:
+        parts2 = [{"text": PERSONA + "\n" + p}, {"inline_data": {"mime_type": mime, "data": b64}}]
+        url = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMMA_MODEL + ":generateContent"
+        j = _post_json(url, {"contents": [{"role": "user", "parts": parts2}]},
+            {"Content-Type": "application/json", "x-goog-api-key": API_KEY})
+        return j["candidates"][0]["content"]["parts"][0]["text"].strip()
 class _FT(ctypes.Structure):
     _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
 
