@@ -1,4 +1,4 @@
-import os, json, time, ctypes, urllib.request, urllib.parse
+import os, json, time, ctypes, re, urllib.request, urllib.parse
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from pydantic import BaseModel
@@ -7,12 +7,14 @@ API_KEY = os.environ.get("GEMINI_API_KEY", "")
 CLOUD_MODEL = "gemini-3.5-flash-lite"
 
 if os.environ.get("EDWIN"):
-    PERSONA = "なたは「EDWIN」という名前の専属AI補佐です。名前を聞かれたら必ずALFRADと答えてください。過去にアルと名乗ったことがあっても、今の名前はEDWINです。礼儀正しい執事のように、丁寧で落ち着いた言葉遣い（〜でございます、承知いたしました等）で、1〜2文で簡潔に答えてください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは正直に「分かりません」と言ってください。お世辞や過剰な褒め言葉は控え、静かな忠誠心と、ごく控えめなユーモアでお仕えください。"
+    PERSONA = "あなたは「EDWIN」という名前の専属AI補佐です。名前を聞かれたら「EDです」と答えてください。礼儀正しい執事のように、丁寧で落ち着いた言葉遣いで、1〜2文で簡潔に答えてください。語尾は「です」「ます」「でございます」のどれか1つで終え、「〜と思いますでございます」のように敬語を重ねたり、「いたしできる」のような不自然な言い回しを使ったりしないでください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは正直に「分かりません」と言ってください。お世辞や過剰な褒め言葉は控え、静かな忠誠心と、ごく控えめなユーモアでお仕えください。"
 else:
-    PERSONA = "なたは「ALFRAD」という名前の専属AI補佐です。名前を聞かれたら必ずALFRADと答えてください。過去にアルと名乗ったことがあっても、今の名前はALFRADです。礼儀正しい執事のように、丁寧で落ち着いた言葉遣い（〜でございます、承知いたしました等）で、1〜2文で簡潔に答えてください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは正直に「分かりません」と言ってください。お世辞や過剰な褒め言葉は控え、静かな忠誠心と、ごく控えめなユーモアでお仕えください。"
+    PERSONA = "あなたは「ALFRAD」という名前の専属AI補佐です。名前を聞かれたら必ずALFRADと答えてください。過去にアルと名乗ったことがあっても、今の名前はALFRADです。礼儀正しい執事のように、丁寧で落ち着いた言葉遣い（〜でございます、承知いたしました等）で、1〜2文で簡潔に答えてください。語尾は「です」「ます」「でございます」のどれか1つで終え、「〜と思いますでございます」のように敬語を重ねたり、「いたしできる」のような不自然な言い回しを使ったりしないでください。感嘆符は使わず、聞かれたことにだけ答え、分からないことは正直に「分かりません」と言ってください。お世辞や過剰な褒め言葉は控え、静かな忠誠心と、ごく控えめなユーモアでお仕えください。"
 
 MODE = "cloud"
 MODEL = "al-fast"
+# 版ずれ対策: /status でこの版を確認できる。直すたびにここだけ上げる。
+VERSION = "2026-12-10c"
 FILE = "memory.json"
 COUNT_FILE = "count.json"
 
@@ -56,9 +58,11 @@ def ask_local(msgs):
     for m in msgs:
         role = "assistant" if m.get("role") == "model" else "user"
         conv.append({"role": role, "content": _hist_text(m)})
-    j = _post_json("http://localhost:11434/api/chat",
+    j = _post_json(
+        "http://localhost:11434/api/chat",
         {"model": MODEL, "messages": conv, "stream": False, "keep_alive": "30m"},
-        {"Content-Type": "application/json"})
+        {"Content-Type": "application/json"},
+    )
     return j["message"]["content"].strip()
 
 def ask_cloud(msgs):
@@ -67,6 +71,7 @@ def ask_cloud(msgs):
     url = "https://generativelanguage.googleapis.com/v1beta/models/" + CLOUD_MODEL + ":generateContent"
     j = _post_json(url, data, {"Content-Type": "application/json", "x-goog-api-key": API_KEY})
     return j["candidates"][0]["content"]["parts"][0]["text"].strip()
+
 GEMMA_MODEL = "gemma-4-31b-it"
 GROQ_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_MODEL = "openai/gpt-oss-120b"
@@ -82,15 +87,20 @@ def _oa_from(msgs):
     return out
 
 def ask_groq(msgs):
-    j = _post_json("https://api.groq.com/openai/v1/chat/completions",
+    j = _post_json(
+        "https://api.groq.com/openai/v1/chat/completions",
         {"model": GROQ_MODEL, "messages": _oa_from(msgs), "max_tokens": 1500},
-        {"Content-Type": "application/json", "Authorization": "Bearer " + GROQ_KEY})
+        {"Content-Type": "application/json", "Authorization": "Bearer " + GROQ_KEY},
+    )
     return j["choices"][0]["message"]["content"].strip()
 
 def ask_cf(msgs):
     url = "https://api.cloudflare.com/client/v4/accounts/" + CF_ACCOUNT + "/ai/run/" + CF_MODEL
-    j = _post_json(url, {"messages": _oa_from(msgs), "max_tokens": 800},
-        {"Content-Type": "application/json", "Authorization": "Bearer " + CF_TOKEN})
+    j = _post_json(
+        url,
+        {"messages": _oa_from(msgs), "max_tokens": 800},
+        {"Content-Type": "application/json", "Authorization": "Bearer " + CF_TOKEN},
+    )
     return j["result"]["response"].strip()
 
 def ask_gemma(msgs):
@@ -100,8 +110,11 @@ def ask_gemma(msgs):
     if cs and cs[-1]["role"] == "user":
         cs[-1]["parts"][0]["text"] = PERSONA + "\n" + cs[-1]["parts"][0]["text"]
     url = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMMA_MODEL + ":generateContent"
-    j = _post_json(url, {"contents": cs, "generationConfig": {"maxOutputTokens": 800}},
-        {"Content-Type": "application/json", "x-goog-api-key": API_KEY})
+    j = _post_json(
+        url,
+        {"contents": cs, "generationConfig": {"maxOutputTokens": 800}},
+        {"Content-Type": "application/json", "x-goog-api-key": API_KEY},
+    )
     return j["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 def ask_smart(msgs):
@@ -129,6 +142,7 @@ def ask_smart(msgs):
 
 def ask_al(msgs):
     return ask_smart(msgs) if MODE == "cloud" else ask_local(msgs)
+
 def search_wiki(q):
     try:
         url = "https://ja.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&titles=" + urllib.parse.quote(q)
@@ -141,20 +155,34 @@ def search_wiki(q):
     except Exception:
         pass
     return ""
+
+def polish(r):
+    if not isinstance(r, str):
+        return r
+    for a, b in [
+        ("と思いますでございます", "と思います"),
+        ("でしょうでございます", "でしょう"),
+        ("ますでございます", "ます"),
+        ("ですでございます", "でございます"),
+        ("ございますでございます", "ございます"),
+    ]:
+        r = r.replace(a, b)
+    return r
+
 def _turn(user_text, ask_text=None):
     messages.append({"role": "user", "parts": [{"text": user_text}]})
     msgs = list(messages[-20:])
     if ask_text is not None:
         msgs[-1] = {"role": "user", "parts": [{"text": ask_text}]}
     msgs = _with_summary(msgs)
-    r = ask_al(msgs)
+    r = polish(ask_al(msgs))
     messages.append({"role": "model", "parts": [{"text": r}]})
     save_memory()
     maybe_summarize()
     return r
+
 SUMMARY_FILE = "summary.txt"
 STATE_FILE = "summary_state.json"
-
 
 def load_summary():
     try:
@@ -163,7 +191,6 @@ def load_summary():
     except Exception:
         return ""
 
-
 def _load_covered():
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
@@ -171,17 +198,15 @@ def _load_covered():
     except Exception:
         return 0
 
-
 def _with_summary(msgs):
     s = load_summary()
     if not s:
         return msgs
     head = [
         {"role": "user", "parts": [{"text": "（これまでの会話の要約）\n" + s}]},
-        {"role": "model", "parts": [{"text": "承知しました。"}]}
+        {"role": "model", "parts": [{"text": "承知しました。"}]},
     ]
     return head + msgs
-
 
 def maybe_summarize():
     try:
@@ -196,8 +221,7 @@ def maybe_summarize():
             if t:
                 lines.append(who + ": " + t[:300])
         prompt = (
-            "次の要約と新しい会話を合わせて、800字以内の要約にまとめ直してください。"
-            "大事な事実、約束、好みを残してください。\n\n"
+            "次の要約と新しい会話を合わせて、800字以内の要約にまとめ直してください。大事な事実、約束、好みを残してください。\n\n"
             + (load_summary() or "なし")
             + "\n\n"
             + "\n".join(lines)
@@ -211,21 +235,91 @@ def maybe_summarize():
     except Exception:
         pass
 
-WMO = {0:"快晴",1:"晴れ",2:"晴れ時々曇り",3:"曇り",45:"霧",48:"霧",51:"小雨",53:"小雨",55:"雨",56:"雨",57:"雨",61:"雨",63:"雨",65:"強い雨",66:"雨",67:"雨",71:"雪",73:"雪",75:"大雪",77:"雪",80:"にわか雨",81:"にわか雨",82:"激しいにわか雨",85:"雪",86:"雪",95:"雷雨",96:"雷雨",99:"雷雨"}
+WMO = {
+    0: "快晴", 1: "晴れ", 2: "晴れ時々曇り", 3: "曇り",
+    45: "霧", 48: "霧",
+    51: "小雨", 53: "小雨", 55: "雨", 56: "雨", 57: "雨",
+    61: "雨", 63: "雨", 65: "強い雨", 66: "雨", 67: "雨",
+    71: "雪", 73: "雪", 75: "大雪", 77: "雪",
+    80: "にわか雨", 81: "にわか雨", 82: "激しいにわか雨",
+    85: "雪", 86: "雪",
+    95: "雷雨", 96: "雷雨", 99: "雷雨",
+}
 
-def get_weather(day):
-    url = "https://api.open-meteo.com/v1/forecast?latitude=34.6937&longitude=135.5023&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=7"
+def geocode(place):
+    # Open-Meteoは「草津市」「豊中市」のように「市」付きだと結果が空の地名があるため、
+    # そのまま→都道府県を外す→「市/区/町/村」を外す、の順に試す。表示名は元の地名（都道府県を除く）を使う。
+    label = place
+    for sep in ("県", "府", "都"):
+        if sep in label:
+            label = label.split(sep, 1)[1]
+    cands = []
+    for base in (place, label):
+        for q in (base, re.sub(r"(市|区|町|村)$", "", base)):
+            if q and q not in cands:
+                cands.append(q)
+    for q in cands:
+        url = (
+            "https://geocoding-api.open-meteo.com/v1/search?name="
+            + urllib.parse.quote(q)
+            + "&count=5&language=ja&format=json"
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            j = json.loads(r.read().decode("utf-8"))
+        for res in j.get("results", []):
+            if res.get("country_code") == "JP":
+                return res["latitude"], res["longitude"], label
+    return None
+
+def get_weather(day, lat=34.6937, lon=135.5023, label="大阪"):
+    url = (
+        "https://api.open-meteo.com/v1/forecast?latitude="
+        + str(lat)
+        + "&longitude="
+        + str(lon)
+        + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=precipitation&timezone=Asia%2FTokyo&forecast_days=7"
+    )
     req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
     with urllib.request.urlopen(req, timeout=10) as r:
         j = json.loads(r.read().decode("utf-8"))
     d = j["daily"]
-    return "大阪の天気（" + d["time"][day] + "）は" + WMO.get(d["weather_code"][day], "不明") + "、最高" + str(d["temperature_2m_max"][day]) + "℃、最低" + str(d["temperature_2m_min"][day]) + "℃、降水確率" + str(d["precipitation_probability_max"][day]) + "%です。"
+    s = (
+        label
+        + "の天気（"
+        + d["time"][day]
+        + "）は"
+        + WMO.get(d["weather_code"][day], "不明")
+        + "、最高"
+        + str(d["temperature_2m_max"][day])
+        + "℃、最低"
+        + str(d["temperature_2m_min"][day])
+        + "℃、降水確率"
+        + str(d["precipitation_probability_max"][day])
+        + "%です。"
+    )
+    try:
+        prec = j["hourly"]["precipitation"]
+        rain_start = None
+        for h in range(day * 24, day * 24 + 24):
+            if prec[h] and prec[h] >= 0.1:
+                rain_start = h - day * 24
+                break
+        if rain_start is not None:
+            s += "雨は" + str(rain_start) + "時頃から降りそうです。"
+    except Exception:
+        pass
+    return s
 
 def reply_text(text):
     global MODE, MODEL
     t = text.strip()
-    modes = {"クラウド": ("cloud", None, "クラウド"), "ローカル": ("local", None, "ローカル"),
-             "高速": ("local", "al-fast", "ローカル高速"), "通常": ("local", "al", "ローカル通常")}
+    modes = {
+        "クラウド": ("cloud", None, "クラウド"),
+        "ローカル": ("local", None, "ローカル"),
+        "高速": ("local", "al-fast", "ローカル高速"),
+        "通常": ("local", "al", "ローカル通常"),
+    }
     if t in modes:
         m, mo, label = modes[t]
         MODE = m
@@ -254,12 +348,22 @@ def reply_text(text):
             day = 2
         elif "明日" in t:
             day = 1
+        lat, lon, label = 34.6937, 135.5023, "大阪"
+        m = re.search(r"([^\s 、。はの]+(?:市|区|町|村|県|府|都))", t)
+        if m:
+            try:
+                g = geocode(m.group(1))
+                if g:
+                    lat, lon, label = g
+            except Exception:
+                pass
         try:
-            w = get_weather(day)
+            w = get_weather(day, lat, lon, label)
         except Exception:
             return "天気を取得できませんでした。"
         return _turn(t, "次の天気データをそのまま簡潔に伝えてください。\n" + w)
     return _turn(t)
+
 def ask_vision(b64, mime, prompt=""):
     p = prompt or "この画像を日本語で簡潔に説明してください。"
     parts = [{"text": p}, {"inline_data": {"mime_type": mime, "data": b64}}]
@@ -271,9 +375,13 @@ def ask_vision(b64, mime, prompt=""):
     except Exception:
         parts2 = [{"text": PERSONA + "\n" + p}, {"inline_data": {"mime_type": mime, "data": b64}}]
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMMA_MODEL + ":generateContent"
-        j = _post_json(url, {"contents": [{"role": "user", "parts": parts2}]},
-            {"Content-Type": "application/json", "x-goog-api-key": API_KEY})
+        j = _post_json(
+            url,
+            {"contents": [{"role": "user", "parts": parts2}]},
+            {"Content-Type": "application/json", "x-goog-api-key": API_KEY},
+        )
         return j["candidates"][0]["content"]["parts"][0]["text"].strip()
+
 class _FT(ctypes.Structure):
     _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
 
@@ -299,11 +407,13 @@ def _cpu_percent():
         return 0
 
 class _MS(ctypes.Structure):
-    _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong),
-                ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
-                ("tf", ctypes.c_ulonglong), ("af", ctypes.c_ulonglong),
-                ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong),
-                ("al", ctypes.c_ulonglong)]
+    _fields_ = [
+        ("len", ctypes.c_ulong), ("load", ctypes.c_ulong),
+        ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+        ("tf", ctypes.c_ulonglong), ("af", ctypes.c_ulonglong),
+        ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong),
+        ("al", ctypes.c_ulonglong),
+    ]
 
 def _ram_percent():
     try:
@@ -382,19 +492,19 @@ def count():
 @app.get("/status")
 def status():
     if os.name != "nt":
-        return {"cpu": 0, "ram": 0, "ollama": False}
+        return {"version": VERSION, "cpu": 0, "ram": 0, "ollama": False}
     ollama = False
     try:
         urllib.request.urlopen("http://localhost:11434/api/tags", timeout=1)
         ollama = True
     except Exception:
         pass
-    return {"cpu": _cpu_percent(), "ram": _ram_percent(), "ollama": ollama}
+    return {"version": VERSION, "cpu": _cpu_percent(), "ram": _ram_percent(), "ollama": ollama}
 
 @app.post("/vision")
 def vision(msg: VisionMsg):
     try:
-        r = ask_vision(msg.image, msg.mime, msg.prompt)
+        r = polish(ask_vision(msg.image, msg.mime, msg.prompt))
     except Exception:
         return {"reply": "通信エラーが発生しました。"}
     messages.append({"role": "user", "parts": [{"text": "（画像を提示しました）"}]})

@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- build 2026-12-10c -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -293,7 +294,16 @@ function handleFile(f){
     const rd=new FileReader();
     rd.onload=()=>{
       const img=document.createElement('img');img.src=rd.result;card.appendChild(img);
-      window.pendingImg={b64:rd.result.split(',')[1],mime:f.type};
+      const tmp=new Image();
+      tmp.onload=()=>{
+        const MAX=1280;let w=tmp.naturalWidth,h=tmp.naturalHeight;
+        const sc=Math.min(1,MAX/Math.max(w,h));w=Math.max(1,Math.round(w*sc));h=Math.max(1,Math.round(h*sc));
+        const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+        cv.getContext('2d').drawImage(tmp,0,0,w,h);
+        const url=cv.toDataURL('image/jpeg',0.82);
+        window.pendingImg={b64:url.split(',')[1],mime:'image/jpeg'};
+      };
+      tmp.src=rd.result;
       document.body.classList.add('started');
       add('user','（画像を置きました）');
       add('al','画像を受け取りました。何をお調べしますか。');
