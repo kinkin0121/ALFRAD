@@ -14,7 +14,7 @@ else:
 MODE = "cloud"
 MODEL = "al-fast"
 # 版ずれ対策: /status でこの版を確認できる。直すたびにここだけ上げる。
-VERSION = "2026-12-10c"
+VERSION = "2026-12-14a"
 FILE = "memory.json"
 COUNT_FILE = "count.json"
 
@@ -255,7 +255,7 @@ def geocode(place):
             label = label.split(sep, 1)[1]
     cands = []
     for base in (place, label):
-        for q in (base, re.sub(r"(市|区|町|村)$", "", base)):
+        for q in (base, re.sub(r"(市|区|町|村)$", "", base), re.sub(r"市.*$", "市", base)):
             if q and q not in cands:
                 cands.append(q)
     for q in cands:
@@ -278,35 +278,49 @@ def get_weather(day, lat=34.6937, lon=135.5023, label="大阪"):
         + str(lat)
         + "&longitude="
         + str(lon)
-        + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=precipitation&timezone=Asia%2FTokyo&forecast_days=7"
+        + "&daily=temperature_2m_max,temperature_2m_min&hourly=weather_code,precipitation,precipitation_probability&timezone=Asia%2FTokyo&forecast_days=7"
     )
     req = urllib.request.Request(url, headers={"User-Agent": "ALFRAD/1.0"})
     with urllib.request.urlopen(req, timeout=10) as r:
         j = json.loads(r.read().decode("utf-8"))
     d = j["daily"]
+    h = j["hourly"]
+    codes = h["weather_code"][day * 24 + 6:day * 24 + 18]
+    code = max(set(codes), key=codes.count) if codes else 3
     s = (
         label
         + "の天気（"
         + d["time"][day]
         + "）は"
-        + WMO.get(d["weather_code"][day], "不明")
+        + WMO.get(code, "不明")
         + "、最高"
         + str(d["temperature_2m_max"][day])
         + "℃、最低"
         + str(d["temperature_2m_min"][day])
-        + "℃、降水確率"
-        + str(d["precipitation_probability_max"][day])
-        + "%です。"
+        + "℃"
     )
     try:
-        prec = j["hourly"]["precipitation"]
-        rain_start = None
-        for h in range(day * 24, day * 24 + 24):
-            if prec[h] and prec[h] >= 0.1:
-                rain_start = h - day * 24
-                break
-        if rain_start is not None:
-            s += "雨は" + str(rain_start) + "時頃から降りそうです。"
+        prob = h["precipitation_probability"]
+        am = max([p for p in prob[day * 24 + 6:day * 24 + 12] if p is not None], default=None)
+        pm = max([p for p in prob[day * 24 + 12:day * 24 + 18] if p is not None], default=None)
+        if am is not None and pm is not None:
+            s += "、降水確率は午前" + str(am) + "%、午後" + str(pm) + "%です。"
+        else:
+            s += "です。"
+    except Exception:
+        s += "です。"
+    try:
+        prec = h["precipitation"]
+        hours = [x - day * 24 for x in range(day * 24, day * 24 + 24) if prec[x] and prec[x] >= 0.1]
+        if day == 0:
+            hours = [x for x in hours if x >= time.localtime().tm_hour]
+        if hours:
+            if hours[-1] <= 6:
+                s += "雨は明け方までで、朝には上がりそうです。"
+            elif hours[0] >= 6:
+                s += "雨は" + str(hours[0]) + "時頃から降りそうです。"
+            else:
+                s += "雨は" + str(hours[0]) + "時頃から" + str(hours[-1]) + "時頃まで降りそうです。"
     except Exception:
         pass
     return s
